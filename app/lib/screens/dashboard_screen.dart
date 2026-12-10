@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'dart:async';
 
 import '../models/health_status.dart';
 import '../theme/app_theme.dart';
@@ -7,6 +9,9 @@ import '../widgets/runner_tile.dart';
 import 'login_screen.dart';
 import '../models/runner_sort.dart';
 import '../widgets/runner_list_controls.dart';
+import '../state/race_controller.dart';
+import 'runner_details_screen.dart';
+import '../services/notification_service.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -16,25 +21,57 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  final _mockRunners = [
-    (id: 237, distance: 4.82, hr: 142.0, br: 52.0, status: HealthStatus.normal),
-    (
-      id: 108,
-      distance: 4.79,
-      hr: 163.0,
-      br: 56.0,
-      status: HealthStatus.warning,
-    ),
-    (
-      id: 322,
-      distance: 4.75,
-      hr: 183.0,
-      br: 48.0,
-      status: HealthStatus.emergency,
-    ),
-    (id: 94, distance: 4.71, hr: 138.0, br: 54.0, status: HealthStatus.normal),
-    (id: 451, distance: 4.68, hr: 145.0, br: 58.0, status: HealthStatus.normal),
-  ];
+  late final RaceController _controller;
+
+  StreamSubscription<int>? _notificationSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _controller = RaceController(
+      serverUrl: dotenv.env['SERVER_URL'] ?? 'ws://10.0.2.2:8080',
+    );
+
+    _controller.addListener(_onRaceUpdated);
+    _controller.connect();
+    _notificationSubscription = NotificationService.notificationTaps.listen(
+      _openRunner,
+    );
+  }
+
+  void _onRaceUpdated() {
+    if (!mounted) return;
+
+    setState(() {});
+  }
+
+  void _openRunner(int deviceId) {
+    if (!mounted) return;
+
+    final runner = _controller.store.getRunner(deviceId);
+
+    if (runner == null) return;
+
+    Navigator.of(context).popUntil((route) => route.isFirst);
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            RunnerDetailsScreen(deviceId: deviceId, controller: _controller),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _notificationSubscription?.cancel();
+
+    _controller.removeListener(_onRaceUpdated);
+    _controller.dispose();
+
+    super.dispose();
+  }
 
   RunnerSort _sort = RunnerSort.distanceDescending;
   HealthStatus? _filter;
@@ -47,21 +84,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final visibleRunners = _mockRunners.where((runner) {
-      return _filter == null || runner.status == _filter;
+    final runners = _controller.store.runners;
+
+    final visibleRunners = runners.where((runner) {
+      return _filter == null || runner.health.status == _filter;
     }).toList();
 
     visibleRunners.sort((a, b) {
-      return switch (_sort) {
+      final comparison = switch (_sort) {
         RunnerSort.distanceDescending => b.distance.compareTo(a.distance),
 
         RunnerSort.distanceAscending => a.distance.compareTo(b.distance),
 
-        RunnerSort.idAscending => a.id.compareTo(b.id),
+        RunnerSort.idAscending => a.deviceId.compareTo(b.deviceId),
 
-        RunnerSort.idDescending => b.id.compareTo(a.id),
+        RunnerSort.idDescending => b.deviceId.compareTo(a.deviceId),
       };
+
+      if (comparison == 0) {
+        return a.deviceId.compareTo(b.deviceId);
+      }
+
+      return comparison;
     });
+
+    final healthCounts = <HealthStatus, int>{
+      for (final status in HealthStatus.values) status: 0,
+    };
+
+    for (final runner in runners) {
+      final status = runner.health.status;
+
+      healthCounts[status] = healthCounts[status]! + 1;
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -89,15 +144,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  const Icon(Icons.circle, size: 8, color: AppTheme.unknown),
+                  Icon(
+                    Icons.circle,
+                    size: 8,
+                    color: _controller.isConnected
+                        ? AppTheme.normal
+                        : AppTheme.unknown,
+                  ),
                   const SizedBox(width: 8),
-                  const Text(
-                    'Demo data',
-                    style: TextStyle(color: AppTheme.unknown, fontSize: 12),
+                  Text(
+                    _controller.connectionStatus,
+                    style: TextStyle(
+                      color: _controller.isConnected
+                          ? AppTheme.normal
+                          : AppTheme.unknown,
+                      fontSize: 12,
+                    ),
                   ),
                   const Spacer(),
                   Text(
-                    '${_mockRunners.length} runners',
+                    '${_controller.store.runnerCount} runners',
                     style: const TextStyle(color: Colors.white54),
                   ),
                 ],
@@ -105,15 +171,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(height: 16),
 
               HealthSummary(
-                normal: _mockRunners
-                    .where((r) => r.status == HealthStatus.normal)
-                    .length,
-                warning: _mockRunners
-                    .where((r) => r.status == HealthStatus.warning)
-                    .length,
-                emergency: _mockRunners
-                    .where((r) => r.status == HealthStatus.emergency)
-                    .length,
+                normal: healthCounts[HealthStatus.normal]!,
+                warning: healthCounts[HealthStatus.warning]!,
+                emergency: healthCounts[HealthStatus.emergency]!,
               ),
 
               const SizedBox(height: 24),
@@ -137,7 +197,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
               Text(
                 'Showing ${visibleRunners.length} '
-                'of ${_mockRunners.length} runners',
+                'of ${_controller.store.runnerCount} runners',
                 style: const TextStyle(color: Colors.white54, fontSize: 12),
               ),
 
@@ -145,10 +205,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
               Expanded(
                 child: visibleRunners.isEmpty
-                    ? const Center(
+                    ? Center(
                         child: Text(
-                          'No runners match this filter.',
-                          style: TextStyle(color: Colors.white54),
+                          runners.isEmpty
+                              ? 'Waiting for runner data...'
+                              : 'No runners match this filter.',
+                          style: const TextStyle(color: Colors.white54),
                         ),
                       )
                     : ListView.builder(
@@ -157,15 +219,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           final runner = visibleRunners[index];
 
                           return RunnerTile(
-                            key: ValueKey(runner.id),
-                            deviceId: runner.id,
-                            distanceKm: runner.distance,
-                            heartRate: runner.hr,
-                            breathRate: runner.br,
-                            status: runner.status,
-                            onTap: () {
-                              debugPrint('Selected runner ${runner.id}');
-                            },
+                            key: ValueKey(runner.deviceId),
+                            deviceId: runner.deviceId,
+                            distanceKm: runner.distanceKm,
+                            heartRate: runner.heartRate,
+                            breathRate: runner.breathRate,
+                            status: runner.health.status,
+                            onTap: () => _openRunner(runner.deviceId),
                           );
                         },
                       ),

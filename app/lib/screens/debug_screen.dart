@@ -140,10 +140,8 @@ class _DebugScreenState extends State<DebugScreen> {
     }
 
     int countHeartEmergencies = 0;
-    int preciseHeartEmergencies = 0;
-
+   
     int countBreathEmergencies = 0;
-    int preciseBreathEmergencies = 0;
 
     for (final runner in _raceStore.runners) {
       if (HealthEvaluator.heartRate(runner.heartRate) ==
@@ -151,20 +149,13 @@ class _DebugScreenState extends State<DebugScreen> {
         countHeartEmergencies++;
       }
 
-      if (HealthEvaluator.heartRate(runner.preciseHeartRate) ==
-          HealthStatus.emergency) {
-        preciseHeartEmergencies++;
-      }
+     
 
       if (HealthEvaluator.breathRate(runner.breathRate) ==
           HealthStatus.emergency) {
         countBreathEmergencies++;
       }
 
-      if (HealthEvaluator.breathRate(runner.preciseBreathRate) ==
-          HealthStatus.emergency) {
-        preciseBreathEmergencies++;
-      }
     }
 
     return Scaffold(
@@ -196,10 +187,8 @@ class _DebugScreenState extends State<DebugScreen> {
                   'Runner ${runner.deviceId} - ${runner.health.status.name}',
                 ),
                 subtitle: Text(
-                  'HR: ${runner.heartRate?.toStringAsFixed(0) ?? '--'}'
-                  ' → ${runner.preciseHeartRate?.toStringAsFixed(1) ?? '--'}\n'
-                  'BR: ${runner.breathRate?.toStringAsFixed(0) ?? '--'}'
-                  ' → ${runner.preciseBreathRate?.toStringAsFixed(1) ?? '--'}\n'
+                  'HR: ${runner.heartRate?.toStringAsFixed(1) ?? '--'} BPM\n'
+                  'BR: ${runner.breathRate?.toStringAsFixed(1) ?? '--'} BrPM\n'
                   'Distance: ${runner.distanceKm.toStringAsFixed(2)} km',
                 ),
               );
@@ -220,10 +209,10 @@ class _DebugScreenState extends State<DebugScreen> {
             const Text('Calculation comparison'),
 
             Text('HR emergency (count): $countHeartEmergencies'),
-            Text('HR emergency (precise): $preciseHeartEmergencies'),
+          
 
             Text('BR emergency (count): $countBreathEmergencies'),
-            Text('BR emergency (precise): $preciseBreathEmergencies'),
+            
           ],
         ),
       ),

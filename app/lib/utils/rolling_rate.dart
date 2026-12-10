@@ -5,36 +5,53 @@ class RollingRate {
 
   final Queue<List<int>> _reports = Queue<List<int>>();
 
+  double? _perMinute;
+
   RollingRate({this.windowSize = 5}) : assert(windowSize > 0);
 
-  void add(List<int> timestamps) {
+  bool get isReady => _reports.length == windowSize;
+
+  double? get perMinute => _perMinute;
+
+  void add(List<int> timestamps, int reportTimestamp) {
     _reports.addLast(timestamps);
 
     if (_reports.length > windowSize) {
       _reports.removeFirst();
     }
+
+    _calculateRate(reportTimestamp);
   }
 
-  bool get isReady => _reports.length == windowSize;
-
-  double? get perMinute {
-    if (!isReady) return null;
+  void _calculateRate(int reportTimestamp) {
+    if (!isReady) {
+      _perMinute = null;
+      return;
+    }
 
     final timestamps = _reports.expand((report) => report).toSet().toList()
       ..sort();
 
     if (timestamps.length < 2) {
-      return timestamps.length * 60.0 / windowSize;
+      _perMinute = timestamps.length * 60.0 / windowSize;
+      return;
     }
 
     final duration = timestamps.last - timestamps.first;
 
-    if (duration <= 0) return null;
+    final averageInterval = duration / (timestamps.length - 1);
 
-    return 60000.0 * (timestamps.length - 1) / duration;
+    final timeSinceLast = reportTimestamp - timestamps.last;
+
+    final effectiveInterval = timeSinceLast > averageInterval
+        ? timeSinceLast.toDouble()
+        : averageInterval;
+
+    _perMinute = 60000.0 / effectiveInterval;
   }
 
   void clear() {
     _reports.clear();
+    _perMinute = null;
   }
 }

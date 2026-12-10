@@ -124,4 +124,26 @@ class HealthEvaluator {
 
     return HealthAssessment(status: status, reasons: reasons);
   }
+
+  static HealthStatus bloodPressure(int? systolic, int? diastolic) {
+    final systolicStatus = systolicBP(systolic);
+    final diastolicStatus = diastolicBP(diastolic);
+
+    if (systolicStatus == HealthStatus.emergency ||
+        diastolicStatus == HealthStatus.emergency) {
+      return HealthStatus.emergency;
+    }
+
+    if (systolicStatus == HealthStatus.warning ||
+        diastolicStatus == HealthStatus.warning) {
+      return HealthStatus.warning;
+    }
+
+    if (systolicStatus == HealthStatus.unknown ||
+        diastolicStatus == HealthStatus.unknown) {
+      return HealthStatus.unknown;
+    }
+
+    return HealthStatus.normal;
+  }
 }
