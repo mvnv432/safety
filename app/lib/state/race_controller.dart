@@ -11,7 +11,8 @@ class RaceController extends ChangeNotifier {
 
   final RaceStore store = RaceStore();
 
-  final alerts = HealthAlertController(mode: AlertMode.eventsOnly);
+  // to get all alerts use AlertMode.all (but alert fatique hits fast), default: AlertMode.eventsOnly
+  final alerts = HealthAlertController(mode: AlertMode.all);
 
   StreamSubscription? _timeSubscription;
   StreamSubscription? _eventSubscription;

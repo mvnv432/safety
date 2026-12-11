@@ -12,6 +12,8 @@ import '../widgets/runner_list_controls.dart';
 import '../state/race_controller.dart';
 import 'runner_details_screen.dart';
 import '../services/notification_service.dart';
+import '../state/health_alert_controller.dart';
+import '../widgets/notification_settings_dialog.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -61,6 +63,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
             RunnerDetailsScreen(deviceId: deviceId, controller: _controller),
       ),
     );
+  }
+
+  Future<void> _openNotificationSettings() async {
+    final mode = await showDialog<AlertMode>(
+      context: context,
+      builder: (_) =>
+          NotificationSettingsDialog(currentMode: _controller.alerts.mode),
+    );
+
+    if (!mounted || mode == null) return;
+
+    await NotificationService.clearAll();
+
+    if (!mounted) return;
+
+    setState(() {
+      _controller.alerts.setMode(mode);
+    });
+  }
+
+  IconData get _notificationIcon {
+    return switch (_controller.alerts.mode) {
+      AlertMode.all => Icons.notifications_active_outlined,
+      AlertMode.eventsOnly => Icons.notifications_outlined,
+      AlertMode.disabled => Icons.notifications_off_outlined,
+    };
   }
 
   @override
@@ -132,6 +160,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
             onPressed: _logout,
             icon: const Icon(Icons.logout),
             tooltip: 'Logout',
+          ),
+          IconButton(
+            onPressed: _openNotificationSettings,
+            icon: Icon(_notificationIcon),
+            tooltip: 'Notification settings',
+            color: _controller.alerts.mode == AlertMode.disabled
+                ? Colors.white38
+                : AppTheme.primary,
           ),
         ],
       ),

@@ -22,6 +22,8 @@ class NotificationService {
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     );
 
+    
+
     await _plugin.initialize(
       settings,
       onDidReceiveNotificationResponse: _onNotificationTapped,
@@ -56,6 +58,13 @@ class NotificationService {
       visibility: NotificationVisibility.private,
     );
 
+    debugPrint(
+      'NOTIFICATION REQUEST: '
+      'Runner $deviceId, '
+      'Status: ${status.name}, '
+      'Message: $message',
+    );
+
     try {
       await _plugin.show(
         deviceId,
@@ -77,5 +86,11 @@ class NotificationService {
     if (deviceId == null) return;
 
     _notificationTaps.add(deviceId);
+  }
+
+  static Future<void> clearAll() async {
+    if (!_initialized) return;
+
+    await _plugin.cancelAll();
   }
 }
