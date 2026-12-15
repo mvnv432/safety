@@ -3,9 +3,12 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import '../theme/app_theme.dart';
 import 'dashboard_screen.dart';
+import '../widgets/server_settings_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  final String? serverUrl;
+
+  const LoginScreen({super.key, this.serverUrl});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -13,6 +16,16 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
+
+  late String _serverUrl;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _serverUrl =
+        widget.serverUrl ?? dotenv.env['SERVER_URL'] ?? 'ws://10.0.2.2:8080';
+  }
 
   bool _obscurePassword = true;
   String? _errorMessage;
@@ -41,8 +54,24 @@ class _LoginScreenState extends State<LoginScreen> {
     FocusScope.of(context).unfocus();
 
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const DashboardScreen()),
+      MaterialPageRoute(builder: (_) => DashboardScreen(serverUrl: _serverUrl)),
     );
+  }
+
+  Future<void> _openServerSettings() async {
+    final url = await showDialog<String>(
+      context: context,
+      builder: (_) => ServerSettingsDialog(
+        currentUrl: _serverUrl,
+        defaultUrl: dotenv.env['SERVER_URL'] ?? 'ws://10.0.2.2:8080',
+      ),
+    );
+
+    if (!mounted || url == null) return;
+
+    setState(() {
+      _serverUrl = url;
+    });
   }
 
   @override
@@ -121,6 +150,19 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: TextStyle(fontSize: 16),
                       ),
                     ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  TextButton.icon(
+                    onPressed: _openServerSettings,
+                    icon: const Icon(Icons.settings_outlined),
+                    label: const Text('Server settings'),
+                  ),
+
+                  Text(
+                    _serverUrl,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white54, fontSize: 12),
                   ),
                   const SizedBox(height: 32),
                   const Text(

@@ -36,4 +36,8 @@ class RaceStore {
     runner.updateEventReport(report);
     runner.health = HealthEvaluator.evaluate(runner);
   }
+  
+  void clear() {
+    _runners.clear();
+  }
 }

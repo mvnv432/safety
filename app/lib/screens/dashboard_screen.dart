@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'dart:async';
 
 import '../models/health_status.dart';
@@ -16,7 +15,9 @@ import '../state/health_alert_controller.dart';
 import '../widgets/notification_settings_dialog.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  final String serverUrl;
+
+  const DashboardScreen({super.key, required this.serverUrl});
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -25,31 +26,40 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   late final RaceController _controller;
 
+  bool _restarting = false;
+
   StreamSubscription<int>? _notificationSubscription;
 
   @override
   void initState() {
     super.initState();
 
-    _controller = RaceController(
-      serverUrl: dotenv.env['SERVER_URL'] ?? 'ws://10.0.2.2:8080',
-    );
+    _initializeController();
 
-    _controller.addListener(_onRaceUpdated);
-    _controller.connect();
     _notificationSubscription = NotificationService.notificationTaps.listen(
       _openRunner,
     );
   }
 
+  void _initializeController({AlertMode mode = AlertMode.all}) {
+    _controller = RaceController(serverUrl: widget.serverUrl);
+
+    _controller.alerts.setMode(mode);
+
+    _controller.addListener(_onRaceUpdated);
+    _controller.connect();
+  }
+
   void _onRaceUpdated() {
     if (!mounted) return;
+
+    if (ModalRoute.of(context)?.isCurrent != true) return;
 
     setState(() {});
   }
 
-  void _openRunner(int deviceId) {
-    if (!mounted) return;
+  Future<void> _openRunner(int deviceId) async {
+    if (!mounted || _restarting) return;
 
     final runner = _controller.store.getRunner(deviceId);
 
@@ -57,12 +67,59 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     Navigator.of(context).popUntil((route) => route.isFirst);
 
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) =>
             RunnerDetailsScreen(deviceId: deviceId, controller: _controller),
       ),
     );
+
+    // Refresh dashboard when returning from runner details.
+    if (!mounted) return;
+
+    setState(() {});
+  }
+
+  Future<void> _restartMonitoring() async {
+    if (_restarting) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Restart monitoring?'),
+        content: const Text(
+          'All current runner measurements, histories and '
+          'notifications will be cleared.\n\n'
+          'A new monitoring session will be started.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Restart'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || confirmed != true || _restarting) return;
+
+    setState(() {
+      _restarting = true;
+    });
+
+    try {
+      await _controller.restartMonitoring();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _restarting = false;
+        });
+      }
+    }
   }
 
   Future<void> _openNotificationSettings() async {
@@ -105,9 +162,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   HealthStatus? _filter;
 
   void _logout() {
-    Navigator.of(
-      context,
-    ).pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => LoginScreen(serverUrl: widget.serverUrl),
+      ),
+    );
   }
 
   @override
@@ -157,17 +216,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         actions: [
           IconButton(
-            onPressed: _logout,
-            icon: const Icon(Icons.logout),
-            tooltip: 'Logout',
+            onPressed: _restarting ? null : _restartMonitoring,
+            icon: const Icon(Icons.restart_alt),
+            tooltip: 'Restart monitoring',
           ),
           IconButton(
-            onPressed: _openNotificationSettings,
+            onPressed: _restarting ? null : _openNotificationSettings,
             icon: Icon(_notificationIcon),
             tooltip: 'Notification settings',
             color: _controller.alerts.mode == AlertMode.disabled
                 ? Colors.white38
                 : AppTheme.primary,
+          ),
+          IconButton(
+            onPressed: _restarting ? null : _logout,
+            icon: const Icon(Icons.logout),
+            tooltip: 'Logout',
           ),
         ],
       ),
@@ -189,7 +253,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    _controller.connectionStatus,
+                    _restarting
+                        ? 'Restarting monitoring...'
+                        : _controller.connectionStatus,
                     style: TextStyle(
                       color: _controller.isConnected
                           ? AppTheme.normal

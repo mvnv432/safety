@@ -2,7 +2,6 @@ import '../models/health_status.dart';
 import '../models/runner_state.dart';
 import '../services/notification_service.dart';
 import '../utils/health_evaluator.dart';
-import 'package:flutter/foundation.dart';
 
 enum AlertMode { all, eventsOnly, disabled }
 
@@ -20,7 +19,7 @@ class HealthAlertController {
     if (_mode == mode) return;
 
     _mode = mode;
-    _incidentSeverity.clear();
+    reset();
   }
 
   void evaluate(RunnerState runner) {
@@ -50,14 +49,6 @@ class HealthAlertController {
     }
 
     _incidentSeverity[runner.deviceId] = status;
-
-    debugPrint(
-      'ALERT TRIGGERED: '
-      'Runner ${runner.deviceId}, '
-      'Mode: ${mode.name}, '
-      'Previous: ${previous?.name}, '
-      'Current: ${status.name}',
-    );
 
     NotificationService.showHealthAlert(
       deviceId: runner.deviceId,
@@ -110,5 +101,9 @@ class HealthAlertController {
         )
         .map((entry) => '${entry.key}: ${entry.value.name}')
         .toList();
+  }
+
+  void reset() {
+    _incidentSeverity.clear();
   }
 }
