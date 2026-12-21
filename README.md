@@ -4,6 +4,12 @@ StrideSense is a real-time marathon health monitoring application built with Flu
 
 The application consumes continuous and event-based wearable device reports through WebSocket connections and evaluates runner health in real time.
 
+<p align="center">
+<img src="docs/marathon03.png" height="550" alt="StrideSense login" />
+  <img src="docs/marathon01.png" height="550" alt="StrideSense dashboard" />
+  <img src="docs/marathon02.png" height="550" alt="Runner health observations" />
+</p>
+
 ## Features
 
 - Real-time monitoring of marathon participants.
